@@ -73,7 +73,7 @@ class ToolsTests(unittest.TestCase):
             self.assertEqual(saved["content"], unsaved["content"])
             self.assertEqual(saved["text_chars"], len(text))
             self.assertTrue(saved["saved"])
-            self.assertEqual(Path(saved["text_path"]), self.path / "pages" / "article.txt")
+            self.assertEqual(Path(saved["text_path"]), (self.path / "pages" / "article.txt").resolve())
             self.assertEqual(Path(saved["text_path"]).read_text(encoding="utf-8"), text)
             self.assertNotIn("preview", saved)
             self.assertNotIn("content", sdk.store.events()[-1]["result"])
