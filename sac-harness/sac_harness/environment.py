@@ -13,6 +13,8 @@ import subprocess
 import threading
 from typing import Callable, Protocol
 
+from .observations import ImageObservationChannel
+
 
 class Environment(Protocol):
     def execute(self, command: str, *, timeout_s: float) -> dict: ...
@@ -23,6 +25,9 @@ class FunctionEnvironment:
 
     It returns output, returncode, timed_out and truncated. Container lifecycle,
     network controls and SDK installation remain the framework's responsibility.
+    For view_image, create ImageObservationChannel inside the execution sandbox,
+    inject channel.env into the child, and merge channel.collect() into the result.
+    The controller must format image attachments as multimodal model input.
     """
 
     def __init__(self, execute: Callable[..., dict]):
@@ -53,13 +58,19 @@ class LocalEnvironment:
         self.max_output_bytes = max_output_bytes
 
     def execute(self, command: str, *, timeout_s: float = 60) -> dict:
+        with ImageObservationChannel(self.workspace) as channel:
+            result = self._execute(command, timeout_s=timeout_s, observation_env=channel.env)
+            result.update(channel.collect())
+            return result
+
+    def _execute(self, command: str, *, timeout_s: float, observation_env: dict) -> dict:
         if not isinstance(command, str) or not command.strip():
             raise ValueError("command must be a nonempty string")
         if timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
         process = subprocess.Popen(
             ["/bin/bash", "-c", command], cwd=self.workspace,
-            env=os.environ | self.env, stdout=subprocess.PIPE,
+            env=os.environ | self.env | observation_env, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, start_new_session=True,
         )
         output = bytearray()
