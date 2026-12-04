@@ -29,6 +29,9 @@ def fixture_server():
         def do_POST(self):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append({"method": "POST", "body": data, "api_key": self.headers.get("X-API-KEY")})
+            if self.path == "/scrape":
+                self.respond(200, json.dumps({"success": True, "data": {"markdown": "Recovered complete evidence " * 100, "metadata": {"title": "Recovered"}}}).encode(), "application/json")
+                return
             if self.path == "/search-redirect":
                 self.respond(302, b"", Location="/page")
                 return
@@ -37,7 +40,9 @@ def fixture_server():
 
         def do_GET(self):
             requests.append({"method": "GET", "path": self.path})
-            if self.path.startswith("/http"):
+            if self.path.startswith("/blocked/"):
+                self.respond(200, json.dumps({"data": {"content": "403 Forbidden", "content_quality": "blocked"}}).encode(), "application/json")
+            elif self.path.startswith("/http"):
                 self.respond(200, json.dumps({"data": {"content": "Search as Code\n文件保存跨轮状态。", "url": base + "/page"}, "resolved_via": "enhanced_reader"}).encode(), "application/json")
             elif self.path == "/redirect":
                 self.respond(302, b"", Location="/page")

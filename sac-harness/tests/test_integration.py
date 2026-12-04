@@ -30,6 +30,32 @@ class IntegrationTests(unittest.TestCase):
         events = json.loads((self.path / "tool_events.json").read_text())
         self.assertEqual([e["tool"] for e in events].count("search"), 2)
 
+    def test_parallel_search_and_fetch_with_local_http(self):
+        with fixture_server() as (base, requests):
+            sdk = SearchTools(self.path, api_key="offline", search_endpoint=base + "/search", reader_url=None)
+            searches = sdk.search_many(["first", "second"], concurrency=2)
+            self.assertEqual([r["input"] for r in searches], ["first", "second"])
+            self.assertTrue(all(r["status"] == "ok" for r in searches))
+            pages = sdk.fetch_many([base + "/page", base + "/rate-limit"], concurrency=2)
+            self.assertEqual([r["status"] for r in pages], ["ok", "error"])
+            self.assertIn("文件", pages[0]["content"])
+            self.assertEqual(pages[1]["error"]["code"], "rate_limit")
+            snapshot = json.loads(Path(pages[0]["saved_path"]).read_text(encoding="utf-8"))["result"]
+            self.assertEqual(snapshot["content"], pages[0]["content"])
+            self.assertEqual(len(requests), 4)
+            self.assertEqual(len(sdk.store.events()), 4)
+
+    def test_reader_to_firecrawl_fallback_with_local_http(self):
+        with fixture_server() as (base, requests):
+            sdk = SearchTools(self.path, reader_url=base + "/blocked", firecrawl_url=base + "/scrape")
+            result = sdk.fetch("https://example.com/article")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["resolved_via"], "firecrawl_fallback")
+            self.assertEqual(result["content"], "Recovered complete evidence " * 100)
+            self.assertEqual([r["method"] for r in requests], ["GET", "POST"])
+            self.assertEqual(requests[1]["body"]["url"], "https://example.com/article")
+            self.assertEqual(json.loads(Path(result["saved_path"]).read_text(encoding="utf-8"))["result"]["content"], result["content"])
+
     def test_http_redirect_errors_limits_timeout_and_auth_header(self):
         with fixture_server() as (base, requests):
             sdk = SearchTools(self.path, api_key="test-token", search_endpoint=base + "/search", reader_url=None, max_response_bytes=2000)
@@ -37,7 +63,11 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(requests[0]["api_key"], "test-token")
             page = sdk.fetch(base + "/redirect")
             self.assertEqual(page["final_url"], base + "/page")
-            self.assertIn("文件", Path(page["text_path"]).read_text())
+            self.assertIn("文件", page["content"])
+            self.assertIsNone(page["text_path"])
+            snapshot = json.loads(Path(page["saved_path"]).read_text(encoding="utf-8"))
+            self.assertEqual(snapshot["result"]["content"], page["content"])
+            self.assertTrue(Path(page["index_path"]).is_file())
             self.assertEqual(sdk.fetch(base + "/rate-limit")["error"]["code"], "rate_limit")
             self.assertEqual(sdk.fetch(base + "/large")["error"]["code"], "response_too_large")
             sdk.timeout_s = 0.02

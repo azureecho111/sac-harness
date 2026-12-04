@@ -1,0 +1,15 @@
+[tools]
+# Timeout in seconds for each network attempt (T).
+timeout_s = 20
+# Additional attempts after the first timeout (K); 0 disables retries.
+max_retries = 2
+# Fetch extra candidates before filtering and deduplication (capped at 100).
+search_fetch_multiplier = 2
+# Preserve successful tool results in sources/ and maintain sources/index.jsonl.
+auto_save = true
+# Per .many() call: maximum in-flight items and maximum number of inputs.
+max_concurrency = 5
+max_batch_size = 32
+
+# Binary image/PDF download limit; exceeding it returns an error.
+max_resource_bytes = 20000000

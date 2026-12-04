@@ -13,12 +13,10 @@ from ._fixture import fixture_server
 
 
 PROGRAMS = [
-    '''from concurrent.futures import ThreadPoolExecutor
-import json
+    '''import json
 from pathlib import Path
 from sac_harness.tools import search
-with ThreadPoolExecutor(max_workers=2) as pool:
-    results = list(pool.map(search, ["Search as Code", "file state persistence"]))
+results = search.many(["Search as Code", "file state persistence"], concurrency=2)
 assert all(r["status"] == "ok" for r in results), results
 Path("searches.json").write_text(json.dumps(results))
 print("Saved", len(results), "search responses")''',
@@ -28,12 +26,14 @@ from sac_harness.tools import fetch
 results = json.loads(Path("searches.json").read_text())
 page = fetch(results[0]["results"][0]["url"])
 assert page["status"] == "ok", page
-Path("evidence.json").write_text(json.dumps(page))
-print(page["preview"])''',
+print(json.dumps({"title": page["title"], "url": page["final_url"],
+                  "saved_path": page["saved_path"], "evidence": page["content"][:500]}))''',
     '''import json
 from pathlib import Path
-page = json.loads(Path("evidence.json").read_text())
-print(Path(page["text_path"]).read_text())
+entries = [json.loads(line) for line in Path("sources/index.jsonl").read_text(encoding="utf-8").splitlines()]
+entry = next(e for e in reversed(entries) if e["tool"] == "fetch")
+page = json.loads(Path(entry["path"]).read_text(encoding="utf-8"))["result"]
+print(page["content"])
 print("Source:", page["final_url"])''',
 ]
 
@@ -67,6 +67,7 @@ def run_demo(root: Path) -> dict:
             "SAC_WORKSPACE": str(workspace), "SERPER_API_KEY": "offline-placeholder",
             "SAC_SEARCH_ENDPOINT": base + "/search",
             "SERPER_SEARCH_URL": base + "/search", "ENHANCED_READER_URL": base,
+            "SAC_AUTO_SAVE": "1",
         })
         result = Agent(DemoModel(), env).run("检索并说明文件如何保存跨轮状态，附来源。", trace_dir=root / "traces")
         events = SearchTools(workspace).store.events()

@@ -9,6 +9,9 @@ description = "Minimal Search as Code harness with Serper search and HTTP fetch"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+media = ["pypdf>=5", "Pillow>=11"]
+
 [tool.setuptools]
 license-files = ["licenses/*.txt", "THIRD_PARTY_NOTICES.md"]
 
